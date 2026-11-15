@@ -105,7 +105,8 @@ There is no Lua interpreter on this machine; the checks parse with luaparse.
   new icon needs a game restart, not just `/reload`.
 - Release: bump `## Version` in the toc, run `tools\build-zip.ps1` (writes
   `dist\Quest-Ketchup-<version>.zip` with only the addon files under a
-  `QuestKetchup/` folder), upload it to CurseForge.
+  `QuestKetchup/` folder), upload it to CurseForge. The CurseForge project
+  description is kept in `CURSEFORGE.md`: update it when features change.
 
 ## Working with the user
 
