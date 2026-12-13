@@ -31,6 +31,14 @@ ns.RegisterLocale("koKR", {
     ["send your progress to the group now"] = "지금 내 진행 상황을 파티에 보내기",
     ["share progress via string"] = "문자열로 진행 상황 공유",
     ["toggle the minimap button"] = "미니맵 버튼 표시/숨기기",
+    ["show your version and the ones heard from others"] = "내 버전과 다른 사람의 버전 표시",
+
+    -- version check
+    ["Version %s is available, you have %s. Get it on CurseForge."] = "버전 %s 사용 가능, 현재 버전은 %s입니다. CurseForge에서 받으세요.",
+    ["Update available: %s"] = "업데이트 가능: %s",
+    ["Your version: %s"] = "내 버전: %s",
+    ["Versions heard this session:"] = "이번 세션에서 확인한 버전:",
+    ["none yet"] = "아직 없음",
     ["Could not encode progress: %s"] = "진행 상황을 인코딩할 수 없습니다: %s",
     ["You are not in a group. Ask your partner for an export string instead."] = "파티에 속해 있지 않습니다. 대신 파트너에게 내보내기 문자열을 요청하세요.",
     ["Requested quest progress from your group."] = "파티에 퀘스트 진행 상황을 요청했습니다.",

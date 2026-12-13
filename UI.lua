@@ -245,7 +245,8 @@ function UI:Create()
     local version = Style.Text(f, 11, 0.4, 0.4, 0.4)
     version:SetPoint("BOTTOMRIGHT", -12, 6)
     version:SetJustifyH("RIGHT")
-    version:SetText("v" .. tostring(K.version))
+    self.versionLabel = version
+    self:UpdateVersionLabel()
 
     -- one line, cut with "…" before it runs into the version in long languages
     local hint = Style.Text(f, 11, 0.5, 0.5, 0.5)
@@ -709,6 +710,17 @@ function UI:ShowQuestTooltip(owner, data)
         GameTooltip:AddLine(L["Click: quest giver on map"], 0.5, 0.5, 0.5)
     end
     GameTooltip:Show()
+end
+
+-- Footer: "v1.1.0", plus the newer version in orange once one was seen.
+function UI:UpdateVersionLabel()
+    if not self.versionLabel then return end
+    local text = "v" .. tostring(K.version)
+    local newer = K:UpdateAvailable()
+    if newer then
+        text = text .. "  ·  |cffffa526" .. L["Update available: %s"]:format(newer) .. "|r"
+    end
+    self.versionLabel:SetText(text)
 end
 
 function UI:IsShown()
@@ -1598,6 +1610,8 @@ function QuestKetchup_OnAddonCompartmentEnter(_, owner)
     local n = 0
     for _ in pairs(K.db and K:VisiblePartners() or {}) do n = n + 1 end
     GameTooltip:AddLine(L["%d partner(s) saved"]:format(n), 0.8, 0.8, 0.8)
+    local newer = K.db and K:UpdateAvailable()
+    if newer then GameTooltip:AddLine(L["Update available: %s"]:format(newer), 1, 0.65, 0.15) end
     GameTooltip:AddLine("|cffffd100" .. L["Left-click"] .. "|r " .. L["open window"], 1, 1, 1)
     GameTooltip:AddLine("|cffffd100" .. L["Right-click"] .. "|r " .. L["sync with group"], 1, 1, 1)
     GameTooltip:AddLine("|cffffd100" .. L["Drag"] .. "|r " .. L["move button"], 1, 1, 1)

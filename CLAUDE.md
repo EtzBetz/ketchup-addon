@@ -35,13 +35,17 @@ Delete this section once that is done.
   koKR, zhCN, zhTW.
 - `Serialize.lua` - snapshot <-> string: CBOR -> deflate -> Base64 via
   `C_EncodingUtil`.
-- `Core.lua` - saved data, snapshots `{v,n,fn,r,cl,lv,fa,g,ts,c,q}`, partner
+- `Core.lua` - saved data, snapshots `{v,n,fn,av,r,cl,lv,fa,g,ts,c,q}`, partner
   storage and merging, diff for the window, `GetSyncStatus` (catchup / together / ahead /
   none), "stop and do it together" warning, group helpers (`FindGroupUnit`,
   `IsQuestingTogether`), group progress (`GroupPartners`,
   `OtherGroupProgress`), quest chains (`PartnerChain`), quest givers
-  (`GetQuestGiver`, `GiverSpot`), events, slash command.
-- `Comm.lua` - addon messages: chunking, throttled queue, reassembly.
+  (`GetQuestGiver`, `GiverSpot`), version check (`NoteVersion`,
+  `UpdateAvailable`, saved `db.newestVersion`), events, slash command.
+- `Comm.lua` - addon messages: chunking, throttled queue, reassembly; `V`
+  version messages to group (on joining) and guild (at login), answered by
+  newer clients after a random delay. Only `V` is accepted from `GUILD`.
+  New message kinds must stay ignorable: older clients drop unknown kinds.
 - `Style.lua` - EllesmereUI skin facade, or a built-in flat dark fallback.
 - `UI.lua` - main window (click a not-yet-accepted quest: waypoint on its
   giver, `UI:ShowQuestGiver`), export/import dialog, minimap and world map

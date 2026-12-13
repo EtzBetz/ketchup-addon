@@ -15,6 +15,7 @@ K.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadat
 local DEFAULTS = {
     partners = {},  -- [ "Name[ Surname][-Realm]" ] = snapshot (see BuildSnapshot) + meta
     myNames = {},   -- [ my character's GUID ] = "Name Surname" (see NoteMyName)
+    -- newestVersion = "1.2.0": newest Quest Ketchup version seen above mine (see NoteVersion)
     ignored = {},   -- [ questID ] = true, hidden from all lists unless "show ignored"
     selected = nil, -- currently selected partner key
     settings = {
@@ -244,6 +245,7 @@ function K:BuildSnapshot()
         v = K.PROTOCOL,
         n = name,
         fn = self:MyFullName(), -- with surname, when known (older versions ignore it)
+        av = self.version, -- Quest Ketchup version, for the update check (older versions ignore it)
         r = self:MyRealm(),
         cl = class,
         lv = UnitLevel("player"),
@@ -269,6 +271,7 @@ local function SanitizeSnapshot(s)
         v = K.PROTOCOL,
         n = s.n:sub(1, 48),
         fn = type(s.fn) == "string" and s.fn ~= "" and s.fn:sub(1, 64) or nil,
+        av = type(s.av) == "string" and s.av:sub(1, 20) or nil,
         r = type(s.r) == "string" and s.r:sub(1, 64) or "",
         cl = type(s.cl) == "string" and s.cl or nil,
         lv = tonumber(s.lv) or 0,
@@ -314,6 +317,7 @@ function K:StorePartnerSnapshot(snapshot, source, senderKey)
     if self:IsMe(key, s) then
         return nil, L["that is your own progress"]
     end
+    if s.av then self:NoteVersion(s.av, key) end
     -- the newest data saved for this character, under this key or another
     -- one (same GUID, see TidyPartners)
     local newest = self.db.partners[key]
@@ -1165,6 +1169,78 @@ end
 
 function K:GetGroupChannel() return self:GroupChannel() end
 
+------------------------------------------------------------------------
+-- Version check: other players' versions (addon messages, see Comm.lua,
+-- and the av field of their progress) tell me when a newer one is out
+------------------------------------------------------------------------
+K.seenVersions = {} -- [display name] = version, this session
+
+-- "1.10.2" -> { 1, 10, 2 }; nil for anything that isn't a plain release
+local function ParseVersion(v)
+    if type(v) ~= "string" or #v > 20 then return nil end
+    local a, b, c = v:match("^v?(%d+)%.(%d+)%.?(%d*)$")
+    if not a then return nil end
+    return { tonumber(a), tonumber(b), tonumber(c) or 0 }
+end
+
+function K:IsReadableVersion(v)
+    return ParseVersion(v) ~= nil
+end
+
+-- > 0 when a is newer than b, 0 when equal, < 0 when older; nil if either
+-- can't be read
+function K:CompareVersions(a, b)
+    local pa, pb = ParseVersion(a), ParseVersion(b)
+    if not pa or not pb then return nil end
+    for i = 1, 3 do
+        if pa[i] ~= pb[i] then return pa[i] - pb[i] end
+    end
+    return 0
+end
+
+-- The newest version above mine that anyone was seen running, or nil.
+-- Saved, so the hint stays until I update.
+function K:UpdateAvailable()
+    local v = self.db and self.db.newestVersion
+    if v and (self:CompareVersions(v, self.version) or 0) > 0 then return v end
+end
+
+-- Someone runs this version. Returns how it compares to mine (see
+-- CompareVersions), nil when it can't be read.
+function K:NoteVersion(version, who)
+    local cmp = self:CompareVersions(version, self.version)
+    if not cmp then return nil end
+    if who then self.seenVersions[self:ShortName(who)] = version end
+    if cmp > 0 then
+        local newest = self.db.newestVersion
+        if not newest or (self:CompareVersions(version, newest) or 1) > 0 then
+            self.db.newestVersion = version
+        end
+        self:NotifyUpdate()
+    end
+    return cmp
+end
+
+-- Chat line, once per session and newer version.
+function K:NotifyUpdate()
+    local v = self:UpdateAvailable()
+    if not v or self.notifiedVersion == v then return end
+    self.notifiedVersion = v
+    self:Print("|cffffa526" .. L["Version %s is available, you have %s. Get it on CurseForge."]:format(v, self.version) .. "|r")
+    if self.UI then self.UI:UpdateVersionLabel() end
+end
+
+function K:PrintVersions()
+    self:Print(L["Your version: %s"]:format(self.version))
+    local v = self:UpdateAvailable()
+    if v then self:Print("|cffffa526" .. L["Update available: %s"]:format(v) .. "|r") end
+    local names = {}
+    for name in pairs(self.seenVersions) do names[#names + 1] = name end
+    table.sort(names)
+    for i, name in ipairs(names) do names[i] = name .. " " .. self.seenVersions[name] end
+    self:Print(L["Versions heard this session:"] .. " " .. (#names > 0 and table.concat(names, ", ") or L["none yet"]))
+end
+
 local knownMembers = {}
 function K:OnRosterChanged()
     local members = self:GetGroupMembers()
@@ -1179,8 +1255,9 @@ function K:OnRosterChanged()
     end
     knownMembers = members
     if newcomer then
-        -- Someone new joined: make sure they get my current state.
+        -- Someone new joined: make sure they get my current state and version.
         self:ScheduleShare(3, true)
+        C_Timer.After(3, function() self.Comm:SendVersion(self:GroupChannel()) end)
     end
     if self.UI then self.UI:Refresh() end
 end
@@ -1218,6 +1295,14 @@ function handlers.PLAYER_LOGIN()
     K:TidyPartners() -- merge characters saved twice by older versions
     K:ValidateSelection() -- never compare against my own character
     if K.UI then K.UI:Init() end
+    -- updated since a newer version was seen: forget it
+    if not K:UpdateAvailable() then K.db.newestVersion = nil end
+    -- after the login chat flood: tell guild and group my version, and
+    -- remind me of an update seen in an earlier session
+    C_Timer.After(10, function()
+        K.Comm:AnnounceVersion()
+        K:NotifyUpdate()
+    end)
 end
 
 function handlers.PLAYER_ENTERING_WORLD(isLogin, isReload)
@@ -1272,12 +1357,15 @@ SlashCmdList.QUESTKETCHUP = function(msg)
     elseif msg == "minimap" then
         K.db.settings.minimap.hide = not K.db.settings.minimap.hide
         K.UI:UpdateMinimapButton()
+    elseif msg == "version" or msg == "ver" then
+        K:PrintVersions()
     elseif msg == "help" then
         K:Print("/ketchup - " .. L["toggle window"])
         K:Print("/ketchup sync - " .. L["ask group members for their progress"])
         K:Print("/ketchup share - " .. L["send your progress to the group now"])
         K:Print("/ketchup export | import - " .. L["share progress via string"])
         K:Print("/ketchup minimap - " .. L["toggle the minimap button"])
+        K:Print("/ketchup version - " .. L["show your version and the ones heard from others"])
     else
         K.UI:Toggle()
     end

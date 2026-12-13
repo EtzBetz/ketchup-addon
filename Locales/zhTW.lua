@@ -31,6 +31,14 @@ ns.RegisterLocale("zhTW", {
     ["send your progress to the group now"] = "立即將你的進度傳送給隊伍",
     ["share progress via string"] = "透過字串分享進度",
     ["toggle the minimap button"] = "顯示/隱藏小地圖按鈕",
+    ["show your version and the ones heard from others"] = "顯示你的版本和其他人的版本",
+
+    -- version check
+    ["Version %s is available, you have %s. Get it on CurseForge."] = "版本 %s 已推出，你的版本是 %s。請到 CurseForge 下載。",
+    ["Update available: %s"] = "有可用更新：%s",
+    ["Your version: %s"] = "你的版本：%s",
+    ["Versions heard this session:"] = "本次工作階段收到的版本：",
+    ["none yet"] = "尚無",
     ["Could not encode progress: %s"] = "無法編碼進度：%s",
     ["You are not in a group. Ask your partner for an export string instead."] = "你不在隊伍中。請讓夥伴傳給你匯出字串。",
     ["Requested quest progress from your group."] = "已向隊伍請求任務進度。",

@@ -32,6 +32,14 @@ ns.RegisterLocale("esES esMX", {
     ["send your progress to the group now"] = "enviar tu progreso al grupo ahora",
     ["share progress via string"] = "compartir el progreso mediante texto",
     ["toggle the minimap button"] = "mostrar/ocultar el botón del minimapa",
+    ["show your version and the ones heard from others"] = "mostrar tu versión y las de los demás",
+
+    -- version check
+    ["Version %s is available, you have %s. Get it on CurseForge."] = "La versión %s está disponible, tienes la %s. Consíguela en CurseForge.",
+    ["Update available: %s"] = "Actualización disponible: %s",
+    ["Your version: %s"] = "Tu versión: %s",
+    ["Versions heard this session:"] = "Versiones vistas en esta sesión:",
+    ["none yet"] = "ninguna todavía",
     ["Could not encode progress: %s"] = "No se pudo codificar el progreso: %s",
     ["You are not in a group. Ask your partner for an export string instead."] = "No estás en un grupo. Pide a tu compañero un texto de exportación.",
     ["Requested quest progress from your group."] = "Progreso de misiones solicitado a tu grupo.",

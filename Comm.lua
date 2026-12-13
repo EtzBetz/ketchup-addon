@@ -3,6 +3,8 @@
 -- Messages (prefix "QuestKetchup", tab separated):
 --   R                          request: "please send me your progress"
 --   D <msgid> <i> <n> <data>   chunk i of n of an encoded snapshot
+--   V <version>                my Quest Ketchup version, to group and guild,
+--                              for the update check (older versions ignore it)
 local _, ns = ...
 local K = ns.K
 local S = ns.Serialize
@@ -24,10 +26,15 @@ local Result = Enum and Enum.SendAddonMessageResult or {
     Success = 0, AddonMessageThrottle = 3, NotInGroup = 5, ChannelThrottle = 8, GeneralError = 9,
 }
 
+local VERSION_INTERVAL = 10       -- seconds between my version messages per channel
+
 local queue = {}
 local pumping = false
 local msgCounter = 0
 local incoming = {} -- [sender] = { id, n, got, parts, t }
+local sentAt = {}   -- [text] = GetTime() when I sent it, to recognize the echo
+local versionSentAt = {}  -- [channel] = GetTime()
+local versionReplies = {} -- [channel] = timer of a pending reply
 
 local function InLockdown()
     return C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() or false
@@ -39,6 +46,20 @@ local function RawSend(text, channel, target)
     if res == nil or res == true then return Result.Success end
     if res == false then return Result.GeneralError end
     return res
+end
+
+-- Echoes arrive within moments; forget older sends now and then.
+local sentSincePrune = 0
+local function RememberSent(text)
+    local now = GetTime()
+    sentAt[text] = now
+    sentSincePrune = sentSincePrune + 1
+    if sentSincePrune >= 100 then
+        sentSincePrune = 0
+        for t, at in pairs(sentAt) do
+            if now - at > 30 then sentAt[t] = nil end
+        end
+    end
 end
 
 local function Pump()
@@ -59,6 +80,7 @@ local function Pump()
         C_Timer.After(RETRY_DELAY, Pump)
         return
     end
+    if res == Result.Success then RememberSent(m.text) end
     table.remove(queue, 1)
     if m.onDone and (not queue[1] or queue[1].tag ~= m.tag) then m.onDone() end
     C_Timer.After(SEND_INTERVAL, Pump)
@@ -110,6 +132,51 @@ function Comm:SendSnapshot(snapshot)
     return true
 end
 
+-- My version on a channel ("PARTY", "RAID", "INSTANCE_CHAT", "GUILD"), at
+-- most every VERSION_INTERVAL seconds there.
+function Comm:SendVersion(channel)
+    if not channel or not K:IsReadableVersion(K.version) then return end
+    local now = GetTime()
+    if versionSentAt[channel] and now - versionSentAt[channel] < VERSION_INTERVAL then return end
+    versionSentAt[channel] = now
+    if versionReplies[channel] then
+        versionReplies[channel]:Cancel()
+        versionReplies[channel] = nil
+    end
+    Enqueue("V\t" .. K.version, channel, nil, "version")
+end
+
+-- At login: guild and group hear my version.
+function Comm:AnnounceVersion()
+    if IsInGuild() then self:SendVersion("GUILD") end
+    self:SendVersion(K:GroupChannel())
+end
+
+-- Someone on a channel runs an older version: answer with mine after a
+-- random delay, unless someone else answers with a version at least as new
+-- first (then everyone there has heard it), so a guild doesn't reply in chorus.
+local function ScheduleVersionReply(channel)
+    if versionReplies[channel] then return end
+    versionReplies[channel] = C_Timer.NewTimer(2 + math.random() * 6, function()
+        versionReplies[channel] = nil
+        Comm:SendVersion(channel)
+    end)
+end
+
+local VERSION_CHANNELS = { PARTY = true, RAID = true, INSTANCE_CHAT = true, GUILD = true }
+
+local function OnVersion(text, channel, key)
+    local version = text:match("^V\t(%S+)$")
+    local cmp = version and K:NoteVersion(version, key)
+    if not cmp or not VERSION_CHANNELS[channel] then return end
+    if cmp < 0 then
+        ScheduleVersionReply(channel)
+    elseif versionReplies[channel] then
+        versionReplies[channel]:Cancel()
+        versionReplies[channel] = nil
+    end
+end
+
 function Comm:RequestFromGroup()
     local channel = K:GroupChannel()
     if not channel then
@@ -125,18 +192,26 @@ end
 function Comm:OnMessage(text, channel, sender)
     local key = K:NormalizeName(sender)
     if not key then return end
-    -- WoW echoes my own addon messages back to me, which shows my surname
+    -- WoW echoes my own addon messages back to me, which shows my surname.
+    -- Only trust an echo of something I just sent: in a guild, someone else
+    -- can share my first name.
     if K:IsMe(key) then
-        K:NoteMyName(key)
+        if sentAt[text] and GetTime() - sentAt[text] < 30 then K:NoteMyName(key) end
         return
     end
+
+    local kind = text:sub(1, 1)
+    if kind == "V" then
+        OnVersion(text, channel, key)
+        return
+    end
+    if channel == "GUILD" then return end -- only versions travel there
 
     if not K.online[key] then
         K.online[key] = true
         if K.UI then K.UI:Refresh() end
     end
 
-    local kind = text:sub(1, 1)
     if kind == "R" then
         K:ScheduleShare(1, true)
     elseif kind == "D" then

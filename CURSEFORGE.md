@@ -44,6 +44,7 @@ When you make progress on a quest your friend also has active while you're not q
 - **In a group:** progress syncs automatically whenever your quests change, in parties and raids, also cross-realm.
 - **Not online at the same time:** click **Export my progress**, send the string over Discord, WhatsApp or any other messenger, and your friend pastes it into **Import string**. Line breaks or spaces the messenger adds don't matter.
 - Your friend's data is saved and stays available after they log off.
+- **Update notice:** when someone in your group or guild runs a newer Quest Ketchup, you get a note in chat and the window shows the new version.
 
 ### Looks and languages
 
@@ -59,13 +60,14 @@ The quest log icons, the warning and auto-sharing can each be turned off in the 
 - `/ketchup share`: send your progress to the group now
 - `/ketchup export` / `/ketchup import`: share progress via string
 - `/ketchup minimap`: show or hide the minimap button
+- `/ketchup version`: your version and the ones heard from others
 - `/ketchup help`: list these commands
 
 Minimap button: left-click opens the window, right-click syncs with your group, drag to move it.
 
 ## What gets shared
 
-Only with your group members and with whoever you give an export string: your character's name, realm, class, level and faction, the quests you turned in, and your current quest log with objective progress. Addons have no internet access, so nothing leaves the game except what you copy out yourself.
+Only with your group members and with whoever you give an export string: your character's name, realm, class, level and faction, the quests you turned in, and your current quest log with objective progress. Your guild only gets your Quest Ketchup version number. Addons have no internet access, so nothing leaves the game except what you copy out yourself.
 
 ## Upgrading from "Ketchup" 1.0
 
