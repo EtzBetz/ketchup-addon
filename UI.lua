@@ -1117,7 +1117,7 @@ local function GroupRows(questID, members)
     local rows, covered = {}, {}
     for _, m in ipairs(members) do
         covered[m.unit] = true
-        local row = { name = m.p.n ~= "" and m.p.n or K:ShortName(m.key), cl = m.p.cl, o = {} }
+        local row = { name = K:ShortName(m.key), cl = m.p.cl, o = {} }
         local state, pq = K:PartnerQuestState(m.key, questID)
         if state ~= "active" then
             row.state = state

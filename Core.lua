@@ -13,7 +13,8 @@ K.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadat
     or (GetAddOnMetadata and GetAddOnMetadata(ADDON, "Version")) or "?"
 
 local DEFAULTS = {
-    partners = {},  -- [ "Name-Realm" ] = snapshot (see BuildSnapshot) + meta
+    partners = {},  -- [ "Name[ Surname][-Realm]" ] = snapshot (see BuildSnapshot) + meta
+    myNames = {},   -- [ my character's GUID ] = "Name Surname" (see NoteMyName)
     ignored = {},   -- [ questID ] = true, hidden from all lists unless "show ignored"
     selected = nil, -- currently selected partner key
     settings = {
@@ -46,79 +47,123 @@ end
 ------------------------------------------------------------------------
 -- Identity helpers
 ------------------------------------------------------------------------
-function K:MyRealm()
-    return (GetNormalizedRealmName and GetNormalizedRealmName()) or (GetRealmName() or ""):gsub("%s+", "")
-end
-
-function K:NormalizeName(name)
-    if not name or name == "" then return nil end
-    if not name:find("-", 1, true) then
-        name = name .. "-" .. self:MyRealm()
-    end
-    return name
-end
-
-function K:PlayerKey()
-    local name, realm = UnitFullName("player")
-    if not realm or realm == "" then realm = self:MyRealm() end
-    return name .. "-" .. realm
-end
-
-function K:ShortName(key)
-    if not key then return "?" end
-    local name, realm = key:match("^([^-]+)-(.+)$")
-    if name and realm == self:MyRealm() then return name end
-    return key
-end
-
--- WoW Forever characters can carry a surname: UnitName() says "Tarokk" while
--- addon messages arrive from "Tarokk Ligro-Realm". Realms are spelled
--- differently by different APIs too ("Realm Name" vs "RealmName"). So names
--- are compared on the first name, realms after normalizing.
+-- Partner keys are "Name[ Surname][-Realm]". WoW Forever names are unusual:
+--  * characters carry a surname: UnitName() says "Tarokk", addon messages
+--    arrive from "Tarokk Ligro-Realm";
+--  * realms used to be internal ids ("CAMWOWEU4Realm3PvE"); since late 2026
+--    the realm APIs return "" and senders end in a bare "-";
+--  * an export string only knows the first name unless the exporter learned
+--    their surname (see NoteMyName).
+-- So keys never end in "-", names are shown without the realm, characters are
+-- matched by GUID first, and otherwise by first name with an unknown realm
+-- matching any realm.
 local function NormRealm(r)
     return ((r or ""):gsub("[%s%-']", "")):lower()
 end
 
+-- Realms match when they're equal or one of them is unknown.
+local function SameRealm(a, b)
+    a, b = NormRealm(a), NormRealm(b)
+    return a == "" or b == "" or a == b
+end
+
+-- "Name Surname-Realm" -> "Name Surname", "Realm"; the realm is nil when
+-- missing or empty.
 local function SplitKey(key)
-    local name, realm = key:match("^(.-)%-([^%-]+)$")
-    return name or key, realm
+    local name, realm = key:match("^(.-)%-([^%-]*)$")
+    if not name then return key, nil end
+    return name, realm ~= "" and realm or nil
 end
 
 local function FirstName(name)
     return (name or ""):match("^(%S+)") or name
 end
 
--- Does this "Name[ Surname]-Realm" key belong to the character name/realm?
+local function MakeKey(name, realm)
+    name = name and name:match("^%s*(.-)%s*$")
+    if not name or name == "" then return nil end
+    if realm and realm ~= "" then return name .. "-" .. realm end
+    return name
+end
+
+-- A key in today's format ("Norrich-" -> "Norrich").
+local function CleanKey(key)
+    return MakeKey(SplitKey(key)) or key
+end
+
+function K:MyRealm()
+    local realm = GetNormalizedRealmName and GetNormalizedRealmName()
+    if not realm or realm == "" then realm = (GetRealmName() or ""):gsub("%s+", "") end
+    return realm or ""
+end
+
+-- Key for a name as WoW reports it ("Name", "Name-Realm", "Name Surname-").
+function K:NormalizeName(name)
+    if not name or name == "" then return nil end
+    local n, realm = SplitKey(name)
+    if not name:find("-", 1, true) then realm = self:MyRealm() end
+    return MakeKey(n, realm)
+end
+
+function K:PlayerKey()
+    local name, realm = UnitFullName("player")
+    if not realm or realm == "" then realm = self:MyRealm() end
+    return MakeKey(name, realm)
+end
+
+-- Display name: the name with surname, never the realm.
+function K:ShortName(key)
+    if not key then return "?" end
+    return (SplitKey(key))
+end
+
+-- My name with surname, learned from my own addon messages, or nil.
+function K:MyFullName()
+    local names = self.db and self.db.myNames
+    return names and names[UnitGUID("player")]
+end
+
+-- WoW echoes my own addon messages back to me, sent from my full name: the
+-- only place my surname shows up. Saved so export strings can carry it.
+function K:NoteMyName(senderKey)
+    local name = SplitKey(senderKey)
+    local guid = UnitGUID("player")
+    if guid and FirstName(name) == FirstName(UnitName("player")) then
+        self.db.myNames[guid] = name
+    end
+end
+
+-- Does this "Name[ Surname][-Realm]" key belong to the character name/realm?
 function K:KeyIsName(key, name, realm)
     if not key or not name then return false end
     local kname, krealm = SplitKey(key)
     if FirstName(kname) ~= FirstName(name) then return false end
-    if krealm and realm and realm ~= "" then
-        return NormRealm(krealm) == NormRealm(realm)
-    end
-    return true
+    return SameRealm(krealm, realm)
 end
 
 -- Is this key (and/or stored snapshot) the character I'm playing right now?
 function K:IsMe(key, snap)
     if snap then
-        if snap.g and snap.g == UnitGUID("player") then return true end
+        if snap.g then return snap.g == UnitGUID("player") end
         if snap.n and snap.n ~= "" and FirstName(snap.n) == FirstName(UnitName("player"))
-            and NormRealm(snap.r) == NormRealm(self:MyRealm()) then
+            and SameRealm(snap.r, self:MyRealm()) then
             return true
         end
     end
     if not key then return false end
     if key == self:PlayerKey() then return true end
+    -- with my surname known, a same first name with another surname isn't me
+    local kname = SplitKey(key)
+    local full = self:MyFullName()
+    if full and kname:find(" ", 1, true) and kname ~= full then return false end
     return self:KeyIsName(key, UnitName("player"), self:MyRealm())
 end
 
 -- Is this group member the saved partner (by their own reported name/realm)?
 function K:UnitNameMatchesPartner(key, name, realm)
     local p = self.db and self.db.partners[key]
-    if p and p.n and p.n ~= "" and FirstName(p.n) == FirstName(name) then
-        local pr = (p.r and p.r ~= "") and p.r or self:MyRealm()
-        if NormRealm(pr) == NormRealm(realm) then return true end
+    if p and p.n and p.n ~= "" and FirstName(p.n) == FirstName(name) and SameRealm(p.r, realm) then
+        return true
     end
     return self:KeyIsName(key, name, realm)
 end
@@ -198,6 +243,7 @@ function K:BuildSnapshot()
     return {
         v = K.PROTOCOL,
         n = name,
+        fn = self:MyFullName(), -- with surname, when known (older versions ignore it)
         r = self:MyRealm(),
         cl = class,
         lv = UnitLevel("player"),
@@ -222,6 +268,7 @@ local function SanitizeSnapshot(s)
     local out = {
         v = K.PROTOCOL,
         n = s.n:sub(1, 48),
+        fn = type(s.fn) == "string" and s.fn ~= "" and s.fn:sub(1, 64) or nil,
         r = type(s.r) == "string" and s.r:sub(1, 64) or "",
         cl = type(s.cl) == "string" and s.cl or nil,
         lv = tonumber(s.lv) or 0,
@@ -258,27 +305,87 @@ local function SanitizeSnapshot(s)
     return out
 end
 
--- source: "group" or "import". Returns key or nil, reason.
+-- source: "group" or "import". Returns the key it's saved under, or nil, reason.
 function K:StorePartnerSnapshot(snapshot, source, senderKey)
     local s, err = SanitizeSnapshot(snapshot)
     if not s then return nil, err end
-    local key = senderKey or self:NormalizeName(s.r ~= "" and (s.n .. "-" .. s.r) or s.n)
+    local key = senderKey or MakeKey(s.fn or s.n, s.r)
+    if not key then return nil, L["malformed snapshot"] end
     if self:IsMe(key, s) then
         return nil, L["that is your own progress"]
     end
-    local existing = self.db.partners[key]
-    if existing and (existing.ts or 0) > s.ts then
+    -- the newest data saved for this character, under this key or another
+    -- one (same GUID, see TidyPartners)
+    local newest = self.db.partners[key]
+    if s.g then
+        for _, p in pairs(self.db.partners) do
+            if p.g == s.g and (not newest or (p.ts or 0) > (newest.ts or 0)) then newest = p end
+        end
+    end
+    if newest and (newest.ts or 0) > s.ts then
         return nil, L["older than the data already stored for %s"]:format(self:ShortName(key))
     end
     s.source = source
     s.received = time()
     self.db.partners[key] = s
     self.partnerCache[key] = nil
+    key = self:TidyPartners(key)
     if not self.db.selected or not self.db.partners[self.db.selected] then
         self.db.selected = key
     end
     if self.UI then self.UI:Refresh() end
     return key
+end
+
+-- How much of the name a key has: "Norrich Lichthand" beats "Norrich".
+local function NameWeight(key)
+    return #(SplitKey(key))
+end
+
+-- One entry per character. The same character can end up under several
+-- keys: an import may only know the first name while group sync adds the
+-- surname, WoW Forever's realm suffix comes and goes, and 1.1.0 saved keys
+-- with a dangling "-". Entries with the same GUID (or the same cleaned key)
+-- are merged: the newest data, under the most complete name.
+-- Returns the key that trackKey ended up under.
+function K:TidyPartners(trackKey)
+    local groups = {}
+    for key, p in pairs(self.db.partners) do
+        local id = p.g or ("key:" .. CleanKey(key))
+        groups[id] = groups[id] or {}
+        table.insert(groups[id], { key = key, p = p })
+    end
+    local merged, moved, changed = {}, {}, false
+    for _, entries in pairs(groups) do
+        local newest, best
+        for _, e in ipairs(entries) do
+            if not newest or (e.p.ts or 0) > (newest.p.ts or 0) then newest = e end
+        end
+        for _, e in ipairs(entries) do
+            if not best then
+                best = e
+            else
+                local w, bw = NameWeight(e.key), NameWeight(best.key)
+                if w > bw or (w == bw and e == newest) then best = e end
+            end
+        end
+        local dest = CleanKey(best.key)
+        local taken = merged[dest] -- an older save without GUID under the same name
+        if not taken or (newest.p.ts or 0) > (taken.ts or 0) then merged[dest] = newest.p end
+        for _, e in ipairs(entries) do
+            moved[e.key] = dest
+            if e.key ~= dest or e ~= newest then changed = true end
+        end
+        if taken then changed = true end
+    end
+    if changed then
+        wipe(self.db.partners)
+        for key, p in pairs(merged) do self.db.partners[key] = p end
+        wipe(self.partnerCache)
+        local sel = self.db.selected
+        if sel and moved[sel] then self.db.selected = moved[sel] end
+    end
+    return trackKey and moved[trackKey] or trackKey
 end
 
 function K:RemovePartner(key)
@@ -634,7 +741,7 @@ function K:FindGroupUnit(key)
             local name, realm = UnitName(unit)
             if name and name ~= UNKNOWNOBJECT then
                 realm = (realm and realm ~= "") and realm or self:MyRealm()
-                if (name .. "-" .. realm) == key then return unit end
+                if MakeKey(name, realm) == key then return unit end
                 if not byName and self:UnitNameMatchesPartner(key, name, realm) then byName = unit end
             end
         end
@@ -987,6 +1094,7 @@ function handlers.PLAYER_LOGIN()
         K:Print("|cffff5555" .. L["C_EncodingUtil is missing on this client, syncing will not work."] .. "|r")
     end
     K.Comm:Init()
+    K:TidyPartners() -- merge characters saved twice by older versions
     K:ValidateSelection() -- never compare against my own character
     if K.UI then K.UI:Init() end
 end

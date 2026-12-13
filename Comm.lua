@@ -124,8 +124,12 @@ end
 
 function Comm:OnMessage(text, channel, sender)
     local key = K:NormalizeName(sender)
-    -- WoW echoes my own addon messages back to me
-    if not key or K:IsMe(key) then return end
+    if not key then return end
+    -- WoW echoes my own addon messages back to me, which shows my surname
+    if K:IsMe(key) then
+        K:NoteMyName(key)
+        return
+    end
 
     if not K.online[key] then
         K.online[key] = true
@@ -161,12 +165,14 @@ function Comm:OnMessage(text, channel, sender)
             end
             local prev = K.db.partners[key]
             local prevCount = prev and prev.c and #prev.c
+            -- saved under the sender's key, or merged into the same character's
+            -- entry under another one (see K:TidyPartners)
             local stored, why = K:StorePartnerSnapshot(snapshot, "group", key)
             if not stored and why then
                 K:Print(L["Ignored data from %s: %s"]:format(K:ShortName(key), why))
-            elseif stored and prevCount ~= #(K.db.partners[key].c or {}) then
+            elseif stored and prevCount ~= #(K.db.partners[stored].c or {}) then
                 K:Print(L["Saved quest progress of %s (%d completed quests). /ketchup to compare."]
-                    :format(K:ShortName(key), #(K.db.partners[key].c or {})))
+                    :format(K:ShortName(stored), #(K.db.partners[stored].c or {})))
             end
             if K.UI then K.UI:SetTransferProgress(key, nil) end
         end

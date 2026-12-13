@@ -35,8 +35,8 @@ Delete this section once that is done.
   koKR, zhCN, zhTW.
 - `Serialize.lua` - snapshot <-> string: CBOR -> deflate -> Base64 via
   `C_EncodingUtil`.
-- `Core.lua` - saved data, snapshots `{v,n,r,cl,lv,fa,g,ts,c,q}`, partner
-  storage, diff for the window, `GetSyncStatus` (catchup / together / ahead /
+- `Core.lua` - saved data, snapshots `{v,n,fn,r,cl,lv,fa,g,ts,c,q}`, partner
+  storage and merging, diff for the window, `GetSyncStatus` (catchup / together / ahead /
   none), "stop and do it together" warning, group helpers (`FindGroupUnit`,
   `IsQuestingTogether`), group progress (`GroupPartners`,
   `OtherGroupProgress`), quest chains (`PartnerChain`), events, slash command.
@@ -56,8 +56,16 @@ Delete this section once that is done.
   nil parent, then `SetParent`).
 - Names: `UnitName` gives the first name ("Tarokk"), addon-message senders
   include a surname ("Tarokk Ligro-Realm"), and for cross-realm partners the
-  sender realm can differ from their own `GetRealmName`. Match group members by
-  GUID (`snapshot.g`) first, then by first name (`KeyIsName`).
+  sender realm can differ from their own `GetRealmName`. Realms used to be
+  internal ids ("CAMWOWEU4Realm3PvE"); since about December 2026 the realm
+  APIs return "" and senders end in a bare "-" ("Norrich Lichthand-"). The own
+  surname only shows up in the echo of one's own addon messages
+  (`K:NoteMyName`, saved in `db.myNames`, sent as `snapshot.fn`).
+- So partner keys are "Name[ Surname][-Realm]", never ending in "-", shown
+  without the realm (`ShortName`). Match characters by GUID (`snapshot.g`)
+  first, then by first name, with an empty realm matching any (`KeyIsName`).
+  `K:TidyPartners` merges entries of the same GUID into one, under the most
+  complete name.
 - `C_QuestLog.IsUnitOnQuest` (and Blizzard's "[N]" party count in quest titles)
   only works while the group member is on the same map instance.
 - EllesmereUI's "restrip" fades textures on frames it skinned: put own textures

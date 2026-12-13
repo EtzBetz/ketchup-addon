@@ -4,9 +4,12 @@
 # minimap button. Crop defaults fit the current 2000x2000 bottle artwork.
 # Usage: powershell -File tools\make-icon.ps1 -Src art.jpg [-Preview preview.png]
 param([Parameter(Mandatory = $true)][string]$Src,
-      [string]$OutTga = (Join-Path (Split-Path $PSScriptRoot) "Media\Logo.tga"),
+      [string]$OutTga = "",
       [string]$Preview = "", [int]$Size = 64,
       [int]$CropX = 40, [int]$CropY = 0, [int]$CropSize = 1920)
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults of
+# scripts with [Parameter()] attributes, so the default output path is set here.
+if (-not $OutTga) { $OutTga = Join-Path (Split-Path $PSScriptRoot) "Media\Logo.tga" }
 $code = @'
 using System;
 using System.IO;
