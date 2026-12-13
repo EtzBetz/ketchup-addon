@@ -110,6 +110,20 @@ ns.RegisterLocale("itIT", {
     ["Your progress:"] = "I tuoi progressi:",
     ["Ignored (right-click to unignore)"] = "Ignorata (clic destro per smettere di ignorarla)",
 
+    -- quest giver
+    ["Click: quest giver on map"] = "Clic: chi assegna la missione, sulla mappa",
+    ["Quest giver"] = "Assegnata da",
+    ["Starts with item"] = "Inizia con l'oggetto",
+    ["Location"] = "Posizione",
+    ["Inside %s: the map marks the entrance."] = "Dentro %s: la mappa indica l'ingresso.",
+    ["No quest giver known for %s."] = "Non si sa chi assegna %s.",
+    ["Finding quest givers needs Questie."] = "Per sapere chi assegna le missioni serve Questie.",
+    ["%s starts with the item %s."] = "%s inizia con l'oggetto %s.",
+    ["No location known for %s."] = "Posizione sconosciuta per %s.",
+    ["Waypoint set: %s, quest giver of %s (%s)"] = "Punto di riferimento impostato: %s, che assegna %s (%s)",
+    ["Quest giver of %s: %s (%s)"] = "Chi assegna %s: %s (%s)",
+    ["The world map can't be opened in combat."] = "La mappa del mondo non si può aprire in combattimento.",
+
     -- partner header
     ["Nobody to catch up with yet"] = "Ancora nessuno da recuperare",
     ["Join a group with your partner, or import a string they exported."] = "Entra in gruppo con il tuo compagno oppure importa un testo che ha esportato.",

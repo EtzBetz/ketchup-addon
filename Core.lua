@@ -491,6 +491,127 @@ function K:IsDoable(id)
 end
 
 ------------------------------------------------------------------------
+-- Quest givers (Questie): who starts a quest and where they stand
+------------------------------------------------------------------------
+K.giverCache = {} -- [questID] = giver, or false when Questie has none
+
+-- obj:method(...) without letting Questie errors through
+local function SafeCall(obj, method, ...)
+    local fn = obj and obj[method]
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn, obj, ...)
+    if ok then return v end
+end
+
+-- Questie's single-field queries are dot-calls: QueryNPCSingle(id, field)
+local function SafeQuery(fn, id, field)
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn, id, field)
+    if ok then return v end
+end
+
+-- Spawns { [areaID] = { {x, y}, ... } } (Questie area IDs, map percent) as
+-- spots { mapID, x, y, dungeon } on game maps. Spawns inside a dungeon point
+-- at its entrance.
+local function SpawnSpots(spawns, zdb)
+    local spots = {}
+    if type(spawns) ~= "table" or not zdb then return spots end
+    local areas = {}
+    for areaID in pairs(spawns) do areas[#areas + 1] = areaID end
+    table.sort(areas)
+    for _, areaID in ipairs(areas) do
+        local entrances = SafeCall(zdb, "GetDungeonLocation", areaID)
+        if type(entrances) == "table" and entrances[1] then
+            for _, en in ipairs(entrances) do
+                local mapID = type(en) == "table" and SafeCall(zdb, "GetUiMapIdByAreaId", en[1])
+                if mapID and tonumber(en[2]) and en[2] >= 0 and tonumber(en[3]) and en[3] >= 0 then
+                    spots[#spots + 1] = { mapID = mapID, x = en[2], y = en[3], dungeon = areaID }
+                end
+            end
+        else
+            local mapID = SafeCall(zdb, "GetUiMapIdByAreaId", areaID)
+            if mapID and type(spawns[areaID]) == "table" then
+                for _, c in ipairs(spawns[areaID]) do
+                    if type(c) == "table" and tonumber(c[1]) and c[1] >= 0 and tonumber(c[2]) and c[2] >= 0 then
+                        spots[#spots + 1] = { mapID = mapID, x = c[1], y = c[2] }
+                    end
+                end
+            end
+        end
+    end
+    return spots
+end
+
+local FACTION_LETTER = { Alliance = "A", Horde = "H" }
+
+-- The best of a quest's starters (NPC or object IDs): one with a known
+-- location first, then one friendly to my faction.
+local function PickStarter(ids, query, kind, zdb)
+    if type(ids) ~= "table" then return nil end
+    local mine = FACTION_LETTER[UnitFactionGroup("player") or ""]
+    local best, bestScore
+    for _, id in ipairs(ids) do
+        local name = SafeQuery(query, id, "name")
+        if type(name) == "string" and name ~= "" then
+            local spots = SpawnSpots(SafeQuery(query, id, "spawns"), zdb)
+            local score = #spots > 0 and 2 or 0
+            local friendly = kind == "npc" and SafeQuery(query, id, "friendlyToFaction")
+            if mine and type(friendly) == "string" and friendly:find(mine, 1, true) then score = score + 1 end
+            if not bestScore or score > bestScore then
+                best, bestScore = { kind = kind, id = id, name = name, spots = spots }, score
+            end
+        end
+    end
+    return best
+end
+
+-- Who starts a quest: { kind = "npc" | "object", id, name, spots } or, for
+-- quests that start from an item, { kind = "item", id, name, spots = {} }.
+-- nil without Questie (it may still be loading) or when it doesn't know.
+function K:GetQuestGiver(questID)
+    local cached = self.giverCache[questID]
+    if cached ~= nil then return cached or nil end
+    if not self:HasQuestie() then return nil end
+    local qdb = self:GetQuestieDB()
+    local ok, zdb = pcall(QuestieLoader.ImportModule, QuestieLoader, "ZoneDB")
+    if not ok or type(zdb) ~= "table" then zdb = nil end
+    local giver
+    local startedBy = SafeQuery(qdb.QueryQuestSingle, questID, "startedBy")
+    if type(startedBy) == "table" then
+        giver = PickStarter(startedBy[1], qdb.QueryNPCSingle, "npc", zdb)
+            or PickStarter(startedBy[2], qdb.QueryObjectSingle, "object", zdb)
+        local item = not giver and type(startedBy[3]) == "table" and startedBy[3][1]
+        if item then
+            local name = SafeQuery(qdb.QueryItemSingle, item, "name")
+                or (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item))
+            if type(name) == "string" then giver = { kind = "item", id = item, name = name, spots = {} } end
+        end
+    end
+    self.giverCache[questID] = giver or false
+    return giver
+end
+
+-- The giver's spot closest to me: on the map I'm on if they have one there,
+-- otherwise their first one. nil when Questie has no location.
+function K:GiverSpot(giver)
+    local spots = giver and giver.spots
+    if not spots or #spots == 0 then return nil end
+    local myMap = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local pos = myMap and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(myMap, "player")
+    local best, bestDist
+    if pos then
+        local px, py = pos:GetXY()
+        for _, s in ipairs(spots) do
+            if s.mapID == myMap then
+                local d = (s.x / 100 - px) ^ 2 + (s.y / 100 - py) ^ 2
+                if not bestDist or d < bestDist then best, bestDist = s, d end
+            end
+        end
+    end
+    return best or spots[1]
+end
+
+------------------------------------------------------------------------
 -- Diff: what is the partner ahead on?
 ------------------------------------------------------------------------
 -- Returns { completed = {...}, log = {...}, ahead = {...} }, each a list of entries:

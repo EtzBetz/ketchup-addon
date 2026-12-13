@@ -174,6 +174,17 @@ local function ObjectiveSummary(q)
     return L["%d/%d objectives"]:format(done, total)
 end
 
+-- Quests I haven't accepted (or done) yet: the ones whose giver I need.
+local function NotAccepted(e)
+    return not e.inMyLog and e.status ~= "done"
+end
+
+-- "Ashenvale  73.2, 61.5"
+local function SpotText(spot)
+    local info = C_Map.GetMapInfo(spot.mapID)
+    return ("%s  %.1f, %.1f"):format(info and info.name or "?", spot.x, spot.y)
+end
+
 local function AheadSummary(e)
     local pq, mq = e.partnerQuest, e.myQuest
     if not pq or not mq then return "" end
@@ -231,15 +242,19 @@ function UI:Create()
     Style.Apply("CloseButton", close)
 
     -- Footer -------------------------------------------------------------
-    local hint = Style.Text(f, 11, 0.5, 0.5, 0.5)
-    hint:SetPoint("BOTTOMLEFT", 12, 6)
-    hint:SetText(table.concat({ L["Hover a quest for details"], L["Shift-click: link in chat"],
-        L["Right-click: ignore / unignore"] }, "  ·  "))
-
     local version = Style.Text(f, 11, 0.4, 0.4, 0.4)
     version:SetPoint("BOTTOMRIGHT", -12, 6)
     version:SetJustifyH("RIGHT")
     version:SetText("v" .. tostring(K.version))
+
+    -- one line, cut with "…" before it runs into the version in long languages
+    local hint = Style.Text(f, 11, 0.5, 0.5, 0.5)
+    hint:SetPoint("BOTTOMLEFT", 12, 6)
+    hint:SetPoint("RIGHT", version, "LEFT", -16, 0)
+    hint:SetJustifyH("LEFT")
+    hint:SetWordWrap(false)
+    hint:SetText(table.concat({ L["Hover a quest for details"], L["Click: quest giver on map"],
+        L["Shift-click: link in chat"], L["Right-click: ignore / unignore"] }, "  ·  "))
 
     -- Sidebar --------------------------------------------------------------
     local side = CreateFrame("Frame", nil, f)
@@ -588,7 +603,62 @@ function UI:OnQuestClick(data, mouse)
         if ChatEdit_InsertLink and not ChatEdit_InsertLink(link) then
             ChatFrame_OpenChat(link)
         end
+    elseif NotAccepted(e) then
+        self:ShowQuestGiver(e)
     end
+end
+
+-- Puts the game's own waypoint (map pin, on-screen arrow and distance) on
+-- the quest giver and opens the world map on their zone.
+function UI:ShowQuestGiver(e)
+    local giver = K:GetQuestGiver(e.id)
+    if not giver then
+        K:Print(K:HasQuestie() and L["No quest giver known for %s."]:format(e.title)
+            or L["Finding quest givers needs Questie."])
+        return
+    end
+    local spot = K:GiverSpot(giver)
+    if not spot then
+        if giver.kind == "item" then
+            K:Print(L["%s starts with the item %s."]:format(e.title, giver.name))
+        else
+            K:Print(L["No location known for %s."]:format(giver.name))
+        end
+        return
+    end
+
+    local where = SpotText(spot)
+    local waypoint = false
+    if C_Map.SetUserWaypoint and UiMapPoint and C_Map.CanSetUserWaypointOnMap
+        and C_Map.CanSetUserWaypointOnMap(spot.mapID) then
+        waypoint = pcall(C_Map.SetUserWaypoint,
+            UiMapPoint.CreateFromCoordinates(spot.mapID, spot.x / 100, spot.y / 100))
+        if waypoint and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+            C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+        end
+    end
+    if waypoint then
+        K:Print(L["Waypoint set: %s, quest giver of %s (%s)"]:format(giver.name, e.title, where))
+    else
+        K:Print(L["Quest giver of %s: %s (%s)"]:format(e.title, giver.name, where))
+    end
+
+    if InCombatLockdown() then
+        K:Print(L["The world map can't be opened in combat."])
+        return
+    end
+    self.frame:Hide() -- the map takes over; the waypoint stays
+    if OpenWorldMap then
+        OpenWorldMap(spot.mapID)
+    elseif WorldMapFrame then
+        ShowUIPanel(WorldMapFrame)
+    end
+    -- the map can open on the zone it showed last: set it once it's up
+    C_Timer.After(0.1, function()
+        if WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame:GetMapID() ~= spot.mapID then
+            WorldMapFrame:SetMapID(spot.mapID)
+        end
+    end)
 end
 
 local function AddObjectives(tt, header, q, r, g, b)
@@ -615,12 +685,29 @@ function UI:ShowQuestTooltip(owner, data)
         GameTooltip:AddDoubleLine(L["Available to you now"], doable and L["yes"] or L["no"], 0.7, 0.7, 0.7,
             doable and 0.2 or 1, doable and 1 or 0.3, doable and 0.2 or 0.3)
     end
+    local giver = NotAccepted(e) and K:GetQuestGiver(e.id)
+    local spot = giver and K:GiverSpot(giver)
+    if giver then
+        local label = giver.kind == "item" and L["Starts with item"] or L["Quest giver"]
+        GameTooltip:AddDoubleLine(label, giver.name, 0.7, 0.7, 0.7, 1, 1, 1)
+        if spot then
+            GameTooltip:AddDoubleLine(L["Location"], SpotText(spot), 0.7, 0.7, 0.7, 1, 1, 1)
+            if spot.dungeon then
+                local dungeon = C_Map.GetAreaInfo and C_Map.GetAreaInfo(spot.dungeon) or "?"
+                GameTooltip:AddLine(L["Inside %s: the map marks the entrance."]:format(dungeon), 0.6, 0.6, 0.6, true)
+            end
+        end
+    end
     if e.inMyLog then GameTooltip:AddLine(L["This quest is in your log."], 1, 0.82, 0) end
     local partnerName = K:ShortName(K.db.selected)
     if e.partnerQuest or e.myQuest then GameTooltip:AddLine(" ") end
     AddObjectives(GameTooltip, L["%s's progress:"]:format(partnerName), e.partnerQuest, 0.4, 0.8, 1)
     AddObjectives(GameTooltip, L["Your progress:"], e.myQuest, 1, 0.82, 0)
     if e.ignored then GameTooltip:AddLine(L["Ignored (right-click to unignore)"], 0.6, 0.6, 0.6) end
+    if spot then
+        if e.partnerQuest or e.myQuest then GameTooltip:AddLine(" ") end
+        GameTooltip:AddLine(L["Click: quest giver on map"], 0.5, 0.5, 0.5)
+    end
     GameTooltip:Show()
 end
 

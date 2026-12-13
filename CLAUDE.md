@@ -39,11 +39,13 @@ Delete this section once that is done.
   storage and merging, diff for the window, `GetSyncStatus` (catchup / together / ahead /
   none), "stop and do it together" warning, group helpers (`FindGroupUnit`,
   `IsQuestingTogether`), group progress (`GroupPartners`,
-  `OtherGroupProgress`), quest chains (`PartnerChain`), events, slash command.
+  `OtherGroupProgress`), quest chains (`PartnerChain`), quest givers
+  (`GetQuestGiver`, `GiverSpot`), events, slash command.
 - `Comm.lua` - addon messages: chunking, throttled queue, reassembly.
 - `Style.lua` - EllesmereUI skin facade, or a built-in flat dark fallback.
-- `UI.lua` - main window, export/import dialog, minimap and world map buttons,
-  quest log icons and quest log tooltip.
+- `UI.lua` - main window (click a not-yet-accepted quest: waypoint on its
+  giver, `UI:ShowQuestGiver`), export/import dialog, minimap and world map
+  buttons, quest log icons and quest log tooltip.
 
 ## WoW Forever facts (learned in-game, not in any docs)
 
@@ -83,6 +85,16 @@ Delete this section once that is done.
   after login (`K:HasQuestie()` probes). Group members' progress:
   `ImportModule("QuestieComms").remoteQuestLogs[questID][sender]` =
   `{ {fulfilled, required, finished}, ... }`.
+  Quest givers (`K:GetQuestGiver`): `QueryQuestSingle(id, "startedBy")` =
+  `{ {npcIDs}, {objectIDs}, {itemIDs} }`; `QueryNPCSingle` / `QueryObjectSingle`
+  `(id, "spawns")` = `{ [areaID] = { {x, y}, ... } }` in map percent, on
+  Questie area IDs: `ImportModule("ZoneDB"):GetUiMapIdByAreaId(areaID)` gives
+  the game map, `:GetDungeonLocation(areaID)` the entrances of a dungeon.
+  Names come localized.
+- **Waypoints**: `C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(...))`
+  plus `C_SuperTrack.SetSuperTrackedUserWaypoint(true)` work on WoW Forever
+  (other installed addons use them); `OpenWorldMap(mapID)` can't be called in
+  combat.
 - **EllesmereUI**: `EllesmereUI.RegisterSkin(ADDON, function(S) ... end)`, see
   its `SKINNING_API.md`.
 

@@ -110,6 +110,20 @@ ns.RegisterLocale("zhCN", {
     ["Your progress:"] = "你的进度：",
     ["Ignored (right-click to unignore)"] = "已忽略（右键取消忽略）",
 
+    -- quest giver
+    ["Click: quest giver on map"] = "点击：在地图上显示任务发布者",
+    ["Quest giver"] = "任务发布者",
+    ["Starts with item"] = "由物品开始",
+    ["Location"] = "位置",
+    ["Inside %s: the map marks the entrance."] = "位于%s内：地图标记的是入口。",
+    ["No quest giver known for %s."] = "不知道%s的任务发布者。",
+    ["Finding quest givers needs Questie."] = "查找任务发布者需要 Questie。",
+    ["%s starts with the item %s."] = "%s由物品%s开始。",
+    ["No location known for %s."] = "不知道%s的位置。",
+    ["Waypoint set: %s, quest giver of %s (%s)"] = "已设置路径点：%s，%s的任务发布者（%s）",
+    ["Quest giver of %s: %s (%s)"] = "%s的任务发布者：%s（%s）",
+    ["The world map can't be opened in combat."] = "战斗中无法打开世界地图。",
+
     -- partner header
     ["Nobody to catch up with yet"] = "暂时没有需要追赶的搭档",
     ["Join a group with your partner, or import a string they exported."] = "与搭档组队，或导入对方导出的字符串。",

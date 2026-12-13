@@ -110,6 +110,20 @@ ns.RegisterLocale("koKR", {
     ["Your progress:"] = "내 진행 상황:",
     ["Ignored (right-click to unignore)"] = "무시됨 (오른쪽 클릭으로 해제)",
 
+    -- quest giver
+    ["Click: quest giver on map"] = "클릭: 지도에 퀘스트 제공자 표시",
+    ["Quest giver"] = "퀘스트 제공자",
+    ["Starts with item"] = "시작 아이템",
+    ["Location"] = "위치",
+    ["Inside %s: the map marks the entrance."] = "%s 내부: 지도에는 입구가 표시됩니다.",
+    ["No quest giver known for %s."] = "%s의 퀘스트 제공자를 알 수 없습니다.",
+    ["Finding quest givers needs Questie."] = "퀘스트 제공자를 찾으려면 Questie가 필요합니다.",
+    ["%s starts with the item %s."] = "%s: 아이템 %s(으)로 시작합니다.",
+    ["No location known for %s."] = "%s의 위치를 알 수 없습니다.",
+    ["Waypoint set: %s, quest giver of %s (%s)"] = "웨이포인트 설정: %s, %s의 퀘스트 제공자 (%s)",
+    ["Quest giver of %s: %s (%s)"] = "%s의 퀘스트 제공자: %s (%s)",
+    ["The world map can't be opened in combat."] = "전투 중에는 세계 지도를 열 수 없습니다.",
+
     -- partner header
     ["Nobody to catch up with yet"] = "아직 따라잡을 파트너가 없습니다",
     ["Join a group with your partner, or import a string they exported."] = "파트너와 파티를 맺거나 파트너가 내보낸 문자열을 가져오세요.",

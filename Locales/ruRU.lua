@@ -110,6 +110,20 @@ ns.RegisterLocale("ruRU", {
     ["Your progress:"] = "Ваш прогресс:",
     ["Ignored (right-click to unignore)"] = "Игнорируется (ПКМ, чтобы вернуть)",
 
+    -- quest giver
+    ["Click: quest giver on map"] = "Клик: кто выдаёт задание, на карте",
+    ["Quest giver"] = "Выдаёт",
+    ["Starts with item"] = "Начинается с предмета",
+    ["Location"] = "Место",
+    ["Inside %s: the map marks the entrance."] = "Внутри: %s. На карте отмечен вход.",
+    ["No quest giver known for %s."] = "Неизвестно, кто выдаёт «%s».",
+    ["Finding quest givers needs Questie."] = "Чтобы найти, кто выдаёт задания, нужен Questie.",
+    ["%s starts with the item %s."] = "«%s» начинается с предмета %s.",
+    ["No location known for %s."] = "Местоположение неизвестно: %s.",
+    ["Waypoint set: %s, quest giver of %s (%s)"] = "Путевая точка: %s, выдаёт «%s» (%s)",
+    ["Quest giver of %s: %s (%s)"] = "Кто выдаёт «%s»: %s (%s)",
+    ["The world map can't be opened in combat."] = "Карту мира нельзя открыть в бою.",
+
     -- partner header
     ["Nobody to catch up with yet"] = "Пока некого догонять",
     ["Join a group with your partner, or import a string they exported."] = "Вступите в группу с напарником или импортируйте строку, которую он экспортировал.",

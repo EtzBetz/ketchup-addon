@@ -28,7 +28,8 @@ Open it with `/ketchup`, the minimap button, the addon compartment or the button
 - **Done by them, not you:** every quest they turned in that you haven't, grouped by zone
 - **Their quest log:** their current quests and how you compare
 - **You're behind on:** quests you both have where they're further along
-- Hover a quest for its zone, level, required level and both your objectives
+- Hover a quest for its zone, level, required level, quest giver and both your objectives
+- Click a quest you haven't picked up yet to find its quest giver: the world map opens on their zone with a waypoint, and the on-screen arrow leads you there (needs Questie)
 - Search by name, zone or quest ID
 - Filters: only quests you can pick up right now (needs Questie), hide quests already in your log
 - Right-click a quest to ignore it (class quests you can't do, for example), Shift-click to link it in chat
