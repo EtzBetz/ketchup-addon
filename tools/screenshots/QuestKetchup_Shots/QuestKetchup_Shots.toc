@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Quest Ketchup Screenshots
+## Notes: Dev tool, not part of the release: /ketchupshots takes the screenshots for the CurseForge page.
+## Author: EtzBetz
+## Version: dev
+## Dependencies: QuestKetchup
+## SavedVariables: QuestKetchupShotsDB
+
+Shots.lua

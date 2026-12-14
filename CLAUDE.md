@@ -136,6 +136,21 @@ There is no Lua interpreter on this machine; the checks parse with luaparse.
 - Logo: `tools\make-icon.ps1 -Src art.jpg -Preview preview.png` writes
   `Media\Logo.tga` (64x64, uncompressed 32-bit TGA). WoW caches textures, so a
   new icon needs a game restart, not just `/reload`.
+- Screenshots for CurseForge: `tools\screenshots.ps1 -Install` puts the dev
+  addon `tools\screenshots\QuestKetchup_Shots` into the game (never in the
+  zip; a game restart the first time). In-game `/ketchupshots` stages each
+  view (window tabs, quest giver tooltip, quest log, quest log tooltip, quest
+  giver on the map) with a made-up partner ("Tomato Redbeard", built against
+  the own quest log so its rows show every sync state, plus well-known quests
+  from `FAMOUS`), other names swapped, the quest log expanded, and the rest
+  of the game UI, nameplates and unit names hidden (UIParent at alpha 0 with
+  the needed frames ignoring parent alpha - EllesmereUI's chat and Spoken's
+  map panel reset their own alpha; CVars; all back before combat lockdown).
+  It takes PNG screenshots and
+  records where each view is; after the reload it offers,
+  `tools\screenshots.ps1` crops them into `dist\screenshots`, with a strip of
+  game world around each view (`-Margin`, 48 px). A new view is a new entry
+  in `scenes` in `Shots.lua`.
 - Release: bump `## Version` in the toc, run `tools\build-zip.ps1` (writes
   `dist\Quest-Ketchup-<version>.zip` with only the addon files under a
   `QuestKetchup/` folder), upload it to CurseForge. The CurseForge project

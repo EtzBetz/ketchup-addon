@@ -1411,6 +1411,8 @@ local function OnQuestRowEnter(row)
     end)
 end
 
+UI.OnQuestRowEnter = OnQuestRowEnter -- for the screenshot tool (tools\screenshots)
+
 local function GetMarker(button)
     if button.questKetchupMarker then return button.questKetchupMarker end
     local m = UI.CreateDetached("Frame", nil, button)
