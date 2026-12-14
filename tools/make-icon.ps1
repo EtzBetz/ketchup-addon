@@ -6,7 +6,7 @@
 param([Parameter(Mandatory = $true)][string]$Src,
       [string]$OutTga = "",
       [string]$Preview = "", [int]$Size = 64,
-      [int]$CropX = 40, [int]$CropY = 0, [int]$CropSize = 1920)
+      [int]$CropX = 52, [int]$CropY = 62, [int]$CropSize = 1860)
 # Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults of
 # scripts with [Parameter()] attributes, so the default output path is set here.
 if (-not $OutTga) { $OutTga = Join-Path (Split-Path $PSScriptRoot) "Media\Logo.tga" }
