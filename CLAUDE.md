@@ -82,6 +82,9 @@ Delete this section once that is done.
   only works while the group member is on the same map instance.
 - EllesmereUI's "restrip" fades textures on frames it skinned: put own textures
   on a `Canvas()` child frame.
+- EllesmereUI's `S.Tab` clears a tab's art once with `SetTexture("")`;
+  `UIPanelButtonTemplate` sets its red art again on show and on every click.
+  Tabs are plain buttons without a template (`MakeTab`).
 - The user runs Leatrix Maps, which moves the map's close/maximize buttons and
   search box into its own title bar: place the map button when the map is shown.
 - Addons have no internet access; anything "online" must come from other

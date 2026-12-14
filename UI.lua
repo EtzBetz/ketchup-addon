@@ -64,9 +64,16 @@ local function MakeButton(parent, text, width, height, onClick)
     return b
 end
 
+-- A plain button, no template: UIPanelButtonTemplate puts its red art back
+-- on show and on every click (UIPanelButton_OnShow / OnMouseUp), which beats
+-- EllesmereUI's tab skin, as that clears the art only once.
 local function MakeTab(parent, text, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    local b = CreateFrame("Button", nil, parent)
     b:SetSize(160, 26)
+    local label = Style.Text(b, 11)
+    label:SetPoint("CENTER")
+    label:SetJustifyH("CENTER")
+    b:SetFontString(label)
     b:SetText(text)
     b:SetScript("OnClick", onClick)
     Style.Apply("Tab", b)
