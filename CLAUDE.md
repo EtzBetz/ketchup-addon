@@ -149,8 +149,9 @@ There is no Lua interpreter on this machine; the checks parse with luaparse.
   It takes PNG screenshots and
   records where each view is; after the reload it offers,
   `tools\screenshots.ps1` crops them into `dist\screenshots`, with a strip of
-  game world around each view (`-Margin`, 48 px). A new view is a new entry
-  in `scenes` in `Shots.lua`.
+  game world around each view (`-Margin`, 48 px). CurseForge takes images
+  under 2 MB: a view whose PNG is over `-MaxBytes` (1.8 MB) is saved as a
+  JPEG instead. A new view is a new entry in `scenes` in `Shots.lua`.
 - Release: bump `## Version` in the toc, run `tools\build-zip.ps1` (writes
   `dist\Quest-Ketchup-<version>.zip` with only the addon files under a
   `QuestKetchup/` folder), upload it to CurseForge. The CurseForge project

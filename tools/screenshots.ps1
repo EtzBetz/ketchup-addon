@@ -7,12 +7,15 @@
 #      made-up partner, built against the quest log of the character you're on)
 #   3. powershell -File tools\screenshots.ps1 [-Margin 48]
 #        crops the new screenshots into dist\screenshots\<view>.png, with
-#        -Margin pixels of game world around each view (0 = exactly the view)
+#        -Margin pixels of game world around each view (0 = exactly the view).
+#        CurseForge takes files under 2 MB: a view whose PNG is bigger than
+#        -MaxBytes becomes a JPEG, at the best quality that fits.
 param(
     [switch]$Install,
     [string]$WowDir = "D:\Program Files\World of Warcraft\_forever_",
     [string]$OutDir = "",
-    [int]$Margin = 48
+    [int]$Margin = 48,
+    [int]$MaxBytes = 1800000
 )
 $ErrorActionPreference = "Stop"
 if (-not $OutDir) { $OutDir = Join-Path (Split-Path $PSScriptRoot) "dist\screenshots" }
@@ -64,7 +67,27 @@ if ($files.Count -lt $shots.Count) {
 
 Add-Type -AssemblyName System.Drawing
 New-Item -ItemType Directory -Force $OutDir | Out-Null
-Get-ChildItem -LiteralPath $OutDir -Filter *.png | Remove-Item -Force
+Get-ChildItem -LiteralPath $OutDir -File | Where-Object { $_.Extension -in ".png", ".jpg" } | Remove-Item -Force
+
+# PNG if it fits under $MaxBytes, else JPEG at the highest quality that does.
+$jpegCodec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+function Save-Fitting($bitmap, $baseName) {
+    $ms = New-Object System.IO.MemoryStream
+    $bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+    if ($ms.Length -le $MaxBytes) {
+        [System.IO.File]::WriteAllBytes("$baseName.png", $ms.ToArray())
+        return "$baseName.png"
+    }
+    foreach ($quality in 95, 92, 90, 87, 84, 80, 75, 70) {
+        $ms = New-Object System.IO.MemoryStream
+        $params = New-Object System.Drawing.Imaging.EncoderParameters 1
+        $params.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]$quality)
+        $bitmap.Save($ms, $jpegCodec, $params)
+        if ($ms.Length -le $MaxBytes) { break }
+    }
+    [System.IO.File]::WriteAllBytes("$baseName.jpg", $ms.ToArray())
+    return "$baseName.jpg (quality $quality)"
+}
 for ($i = 0; $i -lt $shots.Count; $i++) {
     $s, $f = $shots[$i], $files[$i].File
     $img = [System.Drawing.Bitmap]::FromFile($f.FullName)
@@ -81,10 +104,10 @@ for ($i = 0; $i -lt $shots.Count; $i++) {
         $w = $right - $left
         $h = $bottom - $top
         $crop = $img.Clone((New-Object System.Drawing.Rectangle($x, $y, $w, $h)), $img.PixelFormat)
-        $out = Join-Path $OutDir "$($s.Name).png"
-        $crop.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
+        $saved = Save-Fitting $crop (Join-Path $OutDir $s.Name)
         $crop.Dispose()
-        Write-Output ("{0,-26} {1,5} x {2,-5} from {3}" -f "$($s.Name).png", $w, $h, $f.Name)
+        $size = (Get-Item -LiteralPath ($saved -replace ' \(.*$', '')).Length / 1MB
+        Write-Output ("{0,-44} {1,5} x {2,-5} {3,5:N2} MB  from {4}" -f (Split-Path $saved -Leaf), $w, $h, $size, $f.Name)
     } finally { $img.Dispose() }
 }
 Write-Output "Wrote $($shots.Count) screenshots to $OutDir"
