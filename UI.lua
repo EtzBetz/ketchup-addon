@@ -294,6 +294,8 @@ function UI:Create()
     end
     addButton(L["Sync with group"], function() K.Comm:RequestFromGroup() end,
         L["Ask every group member running Quest Ketchup for their current progress, and send yours."])
+    addButton(L["Sync with guild"], function() K:SyncWithGuild(true) end,
+        L["Ask every guild member running Quest Ketchup for their current progress, and send yours. Only partners you've been in a group with before (or imported) take part."])
     addButton(L["Export my progress"], function() UI:ShowExport() end,
         L["Create a string with your quest progress that you can paste to your partner over any messenger."])
     addButton(L["Import string"], function() UI:ShowImport() end,
@@ -308,11 +310,17 @@ function UI:Create()
     local settingsLabel = SectionLabel(side, L["SETTINGS"])
     settingsLabel:SetPoint("TOPLEFT", 12, y - 10)
 
-    local auto = MakeCheck(side, L["Auto-share while grouped"],
+    local auto = MakeCheck(side, L["Auto-sync with group"],
         L["Automatically send your progress to group members running Quest Ketchup whenever your quests change."],
         function() return K.db.settings.autoShare end,
         function(v) K.db.settings.autoShare = v; if v then K:ScheduleShare(1, true) end end)
     auto:SetPoint("TOPLEFT", 10, y - 26)
+
+    local guild = MakeCheck(side, L["Auto-sync with guild"],
+        L["Automatically send your progress to guild members running Quest Ketchup when your quests change (at most every 10 minutes), and ask for theirs at login. Only partners you've been in a group with before (or imported) take part."],
+        function() return K.db.settings.guildSync end,
+        function(v) K.db.settings.guildSync = v end)
+    guild:SetPoint("TOPLEFT", auto, "BOTTOMLEFT", 0, -4)
 
     local markers = MakeCheck(side, L["Sync icons in quest log"],
         L["Show an icon per quest in your quest log:"] .. "\n"
@@ -322,14 +330,14 @@ function UI:Create()
         .. "|TInterface\\RaidFrame\\ReadyCheck-NotReady:0|t  " .. L["partner doesn't have it"],
         function() return K.db.settings.questLogMarkers end,
         function(v) K.db.settings.questLogMarkers = v; UI:UpdateQuestLogMarkers() end)
-    markers:SetPoint("TOPLEFT", auto, "BOTTOMLEFT", 0, -4)
+    markers:SetPoint("TOPLEFT", guild, "BOTTOMLEFT", 0, -4)
 
     local warn = MakeCheck(side, L["Warn on their active quests"],
         L["Show an on-screen warning when you make progress on a quest your partner has active, unless you're questing together: they're in your group, online and in the same zone."],
         function() return K.db.settings.warnProgress end,
         function(v) K.db.settings.warnProgress = v end)
     warn:SetPoint("TOPLEFT", markers, "BOTTOMLEFT", 0, -4)
-    for _, c in ipairs({ auto, markers, warn }) do
+    for _, c in ipairs({ auto, guild, markers, warn }) do
         FitCheckLabel(c, SIDEBAR_W - 10 - 24 - 8) -- stay inside the sidebar
     end
 
@@ -785,10 +793,18 @@ function UI:Refresh()
             L["%d completed (%d also by you)"]:format(self.diff.completedTotal or 0, self.diff.completedShared or 0),
             L["%d in quest log"]:format(#(p.q or {})),
         }, sep))
-        self.sub2:SetText(L["updated %s via %s"]:format(Ago(p.ts), p.source == "import" and L["import"] or L["group sync"]))
-        local online = K:IsPartnerOnline(key)
-        self.pill.dot:SetColorTexture(online and 0.25 or 0.5, online and 0.9 or 0.5, online and 0.35 or 0.5, 1)
-        self.pill.text:SetText(online and L["In your group"] or L["Saved data"])
+        local via = p.source == "import" and L["import"] or p.source == "guild" and L["guild sync"] or L["group sync"]
+        self.sub2:SetText(L["updated %s via %s"]:format(Ago(p.ts), via))
+        if K:IsPartnerOnline(key) then
+            self.pill.dot:SetColorTexture(0.25, 0.9, 0.35, 1)
+            self.pill.text:SetText(L["In your group"])
+        elseif K:GuildPartnersOnline()[key] then
+            self.pill.dot:SetColorTexture(0.35, 0.7, 1, 1)
+            self.pill.text:SetText(L["Online in your guild"])
+        else
+            self.pill.dot:SetColorTexture(0.5, 0.5, 0.5, 1)
+            self.pill.text:SetText(L["Saved data"])
+        end
         self.pill:SetWidth(self.pill.text:GetStringWidth() + 30)
         self.pill:Show()
     end

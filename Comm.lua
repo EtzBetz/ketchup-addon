@@ -5,6 +5,11 @@
 --   D <msgid> <i> <n> <data>   chunk i of n of an encoded snapshot
 --   V <version>                my Quest Ketchup version, to group and guild,
 --                              for the update check (older versions ignore it)
+-- Guild only, between saved partners who aren't grouped (see K:SyncWithGuild).
+-- New kinds, so older versions in the guild never save strangers' progress:
+--   Q <guid>,<guid>,...        "these partners, please send your progress"
+--                              (GUIDs without "Player-")
+--   G <msgid> <i> <n> <data>   like D; only saved partners keep it
 local _, ns = ...
 local K = ns.K
 local S = ns.Serialize
@@ -112,8 +117,13 @@ function Comm:Init()
     end)
 end
 
-function Comm:SendSnapshot(snapshot)
-    local channel = K:GroupChannel()
+-- Sends a snapshot in chunks: "D" to my group, or with toGuild "G" to my
+-- guild (guild partners, see K:SyncWithGuild).
+function Comm:SendSnapshot(snapshot, toGuild)
+    local channel, kind, tag = K:GroupChannel(), "D", "snapshot"
+    if toGuild then
+        channel, kind, tag = IsInGuild() and "GUILD" or nil, "G", "guildsnapshot"
+    end
     if not channel then return false end
     local encoded, err = S.Encode(snapshot)
     if not encoded then
@@ -121,15 +131,30 @@ function Comm:SendSnapshot(snapshot)
         return false
     end
     -- a newer snapshot supersedes anything still waiting in the queue
-    DropQueued("snapshot")
+    DropQueued(tag)
     msgCounter = (msgCounter + 1) % 10000
     local id = tostring(msgCounter)
     local n = math.ceil(#encoded / CHUNK_SIZE)
     for i = 1, n do
         local part = encoded:sub((i - 1) * CHUNK_SIZE + 1, i * CHUNK_SIZE)
-        Enqueue(("D\t%s\t%d\t%d\t%s"):format(id, i, n, part), channel, nil, "snapshot")
+        Enqueue(("%s\t%s\t%d\t%d\t%s"):format(kind, id, i, n, part), channel, nil, tag)
     end
     return true
+end
+
+-- Asks these partners (GUIDs) in my guild for their progress.
+function Comm:RequestFromGuild(guids)
+    if not IsInGuild() then return end
+    local line = ""
+    for _, guid in ipairs(guids) do
+        local short = guid:gsub("^Player%-", "")
+        if line ~= "" and #line + #short + 1 > 240 then
+            Enqueue("Q\t" .. line, "GUILD", nil, "guildrequest")
+            line = ""
+        end
+        line = line == "" and short or (line .. "," .. short)
+    end
+    if line ~= "" then Enqueue("Q\t" .. line, "GUILD", nil, "guildrequest") end
 end
 
 -- My version on a channel ("PARTY", "RAID", "INSTANCE_CHAT", "GUILD"), at
@@ -189,6 +214,64 @@ function Comm:RequestFromGroup()
     K:Print(L["Requested quest progress from your group."])
 end
 
+-- A partner in my guild asks for progress; answer if my GUID is on the list.
+local function OnGuildRequest(text, key)
+    local list = text:match("^Q\t(.+)$")
+    local me = (UnitGUID("player") or ""):gsub("^Player%-", "")
+    if not list or me == "" or not K:IsPartnerName(key) then return end
+    for short in list:gmatch("[^,]+") do
+        if short == me then
+            K:ReplyToGuildRequest()
+            return
+        end
+    end
+end
+
+-- One chunk of a snapshot: "D" from my group, "G" from my guild.
+local function ReceiveChunk(text, key, fromGuild)
+    local id, i, n, data = text:match("^[DG]\t(%d+)\t(%d+)\t(%d+)\t(.*)$")
+    i, n = tonumber(i), tonumber(n)
+    if not id or not i or not n or n < 1 or n > 2000 or i < 1 or i > n then return end
+    -- the guild hears everyone's partner sync: only rebuild my partners' progress
+    if fromGuild and not K:IsPartnerName(key) then return end
+
+    local slot = (fromGuild and "G:" or "D:") .. key
+    local now = GetTime()
+    local t = incoming[slot]
+    if not t or t.id ~= id or now - t.t > STALE_AFTER then
+        t = { id = id, n = n, got = 0, parts = {}, t = now }
+        incoming[slot] = t
+    end
+    t.t = now
+    if not t.parts[i] then
+        t.parts[i] = data
+        t.got = t.got + 1
+    end
+    if K.UI then K.UI:SetTransferProgress(key, t.got, t.n) end
+    if t.got < t.n then return end
+
+    incoming[slot] = nil
+    if K.UI then K.UI:SetTransferProgress(key, nil) end
+    local snapshot, err = S.Decode(table.concat(t.parts, "", 1, t.n))
+    if not snapshot then
+        K:Print(L["Received broken data from %s: %s"]:format(K:ShortName(key), tostring(err)))
+        return
+    end
+    -- from the guild only a saved partner's progress counts, going by the GUID inside
+    if fromGuild and not K:PartnerKeyByGuid(type(snapshot) == "table" and snapshot.g) then return end
+    local prev = K.db.partners[key]
+    local prevCount = prev and prev.c and #prev.c
+    -- saved under the sender's key, or merged into the same character's
+    -- entry under another one (see K:TidyPartners)
+    local stored, why = K:StorePartnerSnapshot(snapshot, fromGuild and "guild" or "group", key)
+    if not stored and why then
+        if not fromGuild then K:Print(L["Ignored data from %s: %s"]:format(K:ShortName(key), why)) end
+    elseif stored and prevCount ~= #(K.db.partners[stored].c or {}) then
+        K:Print(L["Saved quest progress of %s (%d completed quests). /ketchup to compare."]
+            :format(K:ShortName(stored), #(K.db.partners[stored].c or {})))
+    end
+end
+
 function Comm:OnMessage(text, channel, sender)
     local key = K:NormalizeName(sender)
     if not key then return end
@@ -205,7 +288,16 @@ function Comm:OnMessage(text, channel, sender)
         OnVersion(text, channel, key)
         return
     end
-    if channel == "GUILD" then return end -- only versions travel there
+    if channel == "GUILD" then
+        -- the guild carries versions and the partner sync, nothing else
+        if kind == "Q" then
+            OnGuildRequest(text, key)
+        elseif kind == "G" then
+            ReceiveChunk(text, key, true)
+        end
+        return
+    end
+    if kind ~= "R" and kind ~= "D" then return end
 
     if not K.online[key] then
         K.online[key] = true
@@ -214,42 +306,7 @@ function Comm:OnMessage(text, channel, sender)
 
     if kind == "R" then
         K:ScheduleShare(1, true)
-    elseif kind == "D" then
-        local id, i, n, data = text:match("^D\t(%d+)\t(%d+)\t(%d+)\t(.*)$")
-        i, n = tonumber(i), tonumber(n)
-        if not id or not i or not n or n < 1 or n > 2000 or i < 1 or i > n then return end
-
-        local now = GetTime()
-        local t = incoming[key]
-        if not t or t.id ~= id or now - t.t > STALE_AFTER then
-            t = { id = id, n = n, got = 0, parts = {}, t = now }
-            incoming[key] = t
-        end
-        t.t = now
-        if not t.parts[i] then
-            t.parts[i] = data
-            t.got = t.got + 1
-        end
-        if K.UI then K.UI:SetTransferProgress(key, t.got, t.n) end
-        if t.got >= t.n then
-            incoming[key] = nil
-            local snapshot, err = S.Decode(table.concat(t.parts, "", 1, t.n))
-            if not snapshot then
-                K:Print(L["Received broken data from %s: %s"]:format(K:ShortName(key), tostring(err)))
-                return
-            end
-            local prev = K.db.partners[key]
-            local prevCount = prev and prev.c and #prev.c
-            -- saved under the sender's key, or merged into the same character's
-            -- entry under another one (see K:TidyPartners)
-            local stored, why = K:StorePartnerSnapshot(snapshot, "group", key)
-            if not stored and why then
-                K:Print(L["Ignored data from %s: %s"]:format(K:ShortName(key), why))
-            elseif stored and prevCount ~= #(K.db.partners[stored].c or {}) then
-                K:Print(L["Saved quest progress of %s (%d completed quests). /ketchup to compare."]
-                    :format(K:ShortName(stored), #(K.db.partners[stored].c or {})))
-            end
-            if K.UI then K.UI:SetTransferProgress(key, nil) end
-        end
+    else
+        ReceiveChunk(text, key, false)
     end
 end

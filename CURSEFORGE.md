@@ -42,6 +42,7 @@ When you make progress on a quest your friend also has active while you're not q
 ### Syncing
 
 - **In a group:** progress syncs automatically whenever your quests change, in parties and raids, also cross-realm.
+- **In your guild:** friends you've saved before (grouped with or imported) sync over the guild's hidden addon channel while they're online but not in your group: at login, and at most every 10 minutes after your quests change. Or click **Sync with guild**. Can be turned off.
 - **Not online at the same time:** click **Export my progress**, send the string over Discord, WhatsApp or any other messenger, and your friend pastes it into **Import string**. Line breaks or spaces the messenger adds don't matter.
 - Your friend's data is saved and stays available after they log off.
 - **Update notice:** when someone in your group or guild runs a newer Quest Ketchup, you get a note in chat and the window shows the new version.
@@ -58,6 +59,7 @@ The quest log icons, the warning and auto-sharing can each be turned off in the 
 - `/ketchup` (also `/questketchup` or `/ketch`): open or close the window
 - `/ketchup sync`: ask your group for their progress
 - `/ketchup share`: send your progress to the group now
+- `/ketchup guild`: sync with partners online in your guild
 - `/ketchup export` / `/ketchup import`: share progress via string
 - `/ketchup minimap`: show or hide the minimap button
 - `/ketchup version`: your version and the ones heard from others
@@ -67,7 +69,7 @@ Minimap button: left-click opens the window, right-click syncs with your group, 
 
 ## What gets shared
 
-Only with your group members and with whoever you give an export string: your character's name, realm, class, level and faction, the quests you turned in, and your current quest log with objective progress. Your guild only gets your Quest Ketchup version number. Addons have no internet access, so nothing leaves the game except what you copy out yourself.
+Only with your group members and with whoever you give an export string: your character's name, realm, class, level and faction, the quests you turned in, and your current quest log with objective progress. Your guild gets your Quest Ketchup version number, and with guild sync on, your progress while a saved partner of yours is online there; only your partners keep it. Addons have no internet access, so nothing leaves the game except what you copy out yourself.
 
 ## Upgrading from "Ketchup" 1.0
 

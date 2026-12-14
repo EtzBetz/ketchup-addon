@@ -27,6 +27,7 @@ local DEFAULTS = {
         questLogButton = true,
         questLogMarkers = true,  -- sync status icons in the quest log
         warnProgress = true,     -- warn when I progress a quest my partner has active
+        guildSync = true,        -- trade progress with partners online in my guild (see SyncWithGuild)
     },
 }
 
@@ -1241,6 +1242,128 @@ function K:PrintVersions()
     self:Print(L["Versions heard this session:"] .. " " .. (#names > 0 and table.concat(names, ", ") or L["none yet"]))
 end
 
+------------------------------------------------------------------------
+-- Guild sync: saved partners who are online in my guild but not in my group
+-- trade progress over the guild's hidden addon channel ("Q" / "G", see
+-- Comm.lua). By hand from the window; automatically (setting guildSync) at
+-- login, as an answer to a partner's request, and at most every
+-- GUILD_SHARE_INTERVAL seconds after my quests change.
+------------------------------------------------------------------------
+local GUILD_SHARE_INTERVAL = 600
+local GUILD_REPLY_INTERVAL = 20
+local GUILD_LOGIN_DELAY = 30
+
+-- Is this addon-message sender one of my saved partners, going by name?
+-- (From the guild, the GUID inside their data decides in the end.)
+function K:IsPartnerName(senderKey)
+    local name, realm = SplitKey(senderKey)
+    for key, p in pairs(self.db.partners) do
+        if (key == senderKey or self:KeyIsName(key, name, realm)) and not self:IsMe(key, p) then
+            return true
+        end
+    end
+    return false
+end
+
+function K:PartnerKeyByGuid(guid)
+    if type(guid) ~= "string" then return nil end
+    for key, p in pairs(self.db.partners) do
+        if p.g == guid and not self:IsMe(key, p) then return key end
+    end
+end
+
+-- Saved partners online in my guild and not in my group, as a set of keys.
+-- Scans the guild roster, so it's cached for a few seconds.
+local guildOnline, guildOnlineAt
+function K:GuildPartnersOnline()
+    local now = GetTime()
+    if guildOnline and now - guildOnlineAt < 5 then return guildOnline end
+    local set = {}
+    if IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
+        local byGuid, byFirst, haveGuids = {}, {}, false
+        for i = 1, GetNumGuildMembers() do
+            local name, _, _, _, _, _, _, _, online, _, _, _, _, _, _, _, guid = GetGuildRosterInfo(i)
+            if name and online then
+                if guid then byGuid[guid], haveGuids = true, true end
+                byFirst[FirstName((SplitKey(name)))] = true
+            end
+        end
+        for key, p in pairs(self:VisiblePartners()) do
+            local on
+            if p.g and haveGuids then on = byGuid[p.g] else on = byFirst[FirstName((SplitKey(key)))] end
+            if on and not self:FindGroupUnit(key) then set[key] = true end
+        end
+    end
+    guildOnline, guildOnlineAt = set, now
+    return set
+end
+
+function K:OnGuildRosterChanged()
+    guildOnline = nil
+    self:QueueUIRefresh()
+end
+
+local lastGuildShare, lastGuildSig = -math.huge, nil
+
+-- My progress to the guild, if a partner there can use it. force: even
+-- when nothing changed since the last guild share.
+function K:GuildShareNow(force)
+    if not IsInGuild() or not next(self:GuildPartnersOnline()) then return false end
+    local snapshot, sig = self:BuildSnapshot()
+    if not force and sig == lastGuildSig then return false end
+    lastGuildSig, lastGuildShare = sig, GetTime()
+    return self.Comm:SendSnapshot(snapshot, true)
+end
+
+-- Ask my partners in the guild for their progress and send mine.
+-- manual: clicked in the window (says what happened, ignores the setting).
+function K:SyncWithGuild(manual)
+    if not manual and not self.db.settings.guildSync then return end
+    if not IsInGuild() then
+        if manual then self:Print(L["You are not in a guild."]) end
+        return
+    end
+    local guids, names = {}, {}
+    for key in pairs(self:GuildPartnersOnline()) do
+        local p = self:GetPartner(key)
+        if p and p.g then guids[#guids + 1] = p.g end
+        names[#names + 1] = self:ShortName(key)
+    end
+    if #names == 0 then
+        if manual then self:Print(L["None of your partners is online in your guild, outside your group."]) end
+        return
+    end
+    if #guids > 0 then self.Comm:RequestFromGuild(guids) end
+    self:GuildShareNow(true)
+    if manual then
+        table.sort(names)
+        self:Print(L["Syncing with %s over the guild channel."]:format(table.concat(names, ", ")))
+    end
+end
+
+-- A partner in the guild asked for my progress (see Comm.lua).
+local guildReplyPending = false
+function K:ReplyToGuildRequest()
+    if not self.db.settings.guildSync or guildReplyPending then return end
+    if GetTime() - lastGuildShare < GUILD_REPLY_INTERVAL then return end -- they just got it
+    guildReplyPending = true
+    C_Timer.After(2 + math.random() * 3, function()
+        guildReplyPending = false
+        self:GuildShareNow(true)
+    end)
+end
+
+-- After my quests changed: share with guild partners, but rarely.
+local guildTimer
+function K:ScheduleGuildShare()
+    if guildTimer or not self.db.settings.guildSync or not IsInGuild() then return end
+    local delay = math.max(60, lastGuildShare + GUILD_SHARE_INTERVAL - GetTime())
+    guildTimer = C_Timer.NewTimer(delay, function()
+        guildTimer = nil
+        self:GuildShareNow(false)
+    end)
+end
+
 local knownMembers = {}
 function K:OnRosterChanged()
     local members = self:GetGroupMembers()
@@ -1303,6 +1426,15 @@ function handlers.PLAYER_LOGIN()
         K.Comm:AnnounceVersion()
         K:NotifyUpdate()
     end)
+    -- the guild roster loads after login; then trade progress with partners there
+    if IsInGuild() then
+        if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+    end
+    C_Timer.After(GUILD_LOGIN_DELAY, function() K:SyncWithGuild(false) end)
+end
+
+function handlers.GUILD_ROSTER_UPDATE()
+    K:OnGuildRosterChanged()
 end
 
 function handlers.PLAYER_ENTERING_WORLD(isLogin, isReload)
@@ -1320,6 +1452,7 @@ local function QuestChanged()
     K:QueueUIRefresh()
     K:ScheduleProgressCheck()
     if IsInGroup() then K:ScheduleShare(5) end
+    K:ScheduleGuildShare()
 end
 handlers.QUEST_TURNED_IN = QuestChanged
 handlers.QUEST_ACCEPTED = QuestChanged
@@ -1359,10 +1492,13 @@ SlashCmdList.QUESTKETCHUP = function(msg)
         K.UI:UpdateMinimapButton()
     elseif msg == "version" or msg == "ver" then
         K:PrintVersions()
+    elseif msg == "guild" then
+        K:SyncWithGuild(true)
     elseif msg == "help" then
         K:Print("/ketchup - " .. L["toggle window"])
         K:Print("/ketchup sync - " .. L["ask group members for their progress"])
         K:Print("/ketchup share - " .. L["send your progress to the group now"])
+        K:Print("/ketchup guild - " .. L["sync with partners online in your guild"])
         K:Print("/ketchup export | import - " .. L["share progress via string"])
         K:Print("/ketchup minimap - " .. L["toggle the minimap button"])
         K:Print("/ketchup version - " .. L["show your version and the ones heard from others"])

@@ -41,11 +41,17 @@ Delete this section once that is done.
   `IsQuestingTogether`), group progress (`GroupPartners`,
   `OtherGroupProgress`), quest chains (`PartnerChain`), quest givers
   (`GetQuestGiver`, `GiverSpot`), version check (`NoteVersion`,
-  `UpdateAvailable`, saved `db.newestVersion`), events, slash command.
+  `UpdateAvailable`, saved `db.newestVersion`), guild sync
+  (`GuildPartnersOnline` from the guild roster, `SyncWithGuild`,
+  `ScheduleGuildShare`), events, slash command.
 - `Comm.lua` - addon messages: chunking, throttled queue, reassembly; `V`
   version messages to group (on joining) and guild (at login), answered by
-  newer clients after a random delay. Only `V` is accepted from `GUILD`.
-  New message kinds must stay ignorable: older clients drop unknown kinds.
+  newer clients after a random delay. Guild sync between saved partners who
+  aren't grouped (`K:SyncWithGuild`): `Q` (request naming the partners'
+  GUIDs) and `G` (snapshot chunks, kept only when the GUID inside belongs to
+  a saved partner). Only `V`, `Q` and `G` are accepted from `GUILD`; never
+  send `R`/`D` there - 1.1.0 clients would save anyone's progress. New
+  message kinds must stay ignorable: older clients drop unknown kinds.
 - `Style.lua` - EllesmereUI skin facade, or a built-in flat dark fallback.
 - `UI.lua` - main window (click a not-yet-accepted quest: waypoint on its
   giver, `UI:ShowQuestGiver`), export/import dialog, minimap and world map
